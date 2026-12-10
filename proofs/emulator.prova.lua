@@ -123,6 +123,34 @@ prova.test("env reaches the emulator even over a caller's real-looking credentia
 	t:expect(who.code, who.stdout .. who.stderr):equals(0)
 	t:expect((who.stdout:gsub("%s+$", ""))):equals("000000000000")
 	t:expect(r:aws({ "sts", "get-caller-identity", "--query", "Account", "--output", "text" })):equals("000000000000")
+	t:expect(r.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS):equals("false")
+end)
+
+-- A prova whose own environment points a service elsewhere, or tells the CLI to ignore configured
+-- endpoints, as a caller's shell might. The service endpoint is a closed loopback port, so a
+-- regression fails here without a request leaving the machine.
+local NESTED = [[
+local e = require("aws_emulator").container(ctx)
+return { account = e:aws({ "sts", "get-caller-identity", "--query", "Account", "--output", "text" }),
+  sts = e.env.AWS_ENDPOINT_URL_STS, url = e.url }
+]]
+
+local function nested(t, env)
+	local base = { AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE", AWS_SECRET_ACCESS_KEY = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY" }
+	for k, v in pairs(env) do base[k] = v end
+	local res = shell.run({ prova.bin, "eval", "-" }, { cwd = prova.root, stdin = NESTED, env = base, timeout = "300s" })
+	t:expect(res.code, res.stdout .. res.stderr):equals(0)
+	local ok, out = pcall(json.decode, res.stdout)
+	t:expect(ok, "nested output is JSON: " .. res.stdout):is_true()
+	return out
+end
+
+prova.test("env holds over a caller's service endpoint and its ignore-endpoints flag", { requires = CLI, timeout = "600s", covers = C .. "env" }, function(t)
+	local sts = nested(t, { AWS_ENDPOINT_URL_STS = "https://127.0.0.1:9" })
+	t:expect(sts.account, "with AWS_ENDPOINT_URL_STS set"):equals("000000000000")
+	t:expect(sts.sts):equals(sts.url)
+	local ignored = nested(t, { AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = "true" })
+	t:expect(ignored.account, "with AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true"):equals("000000000000")
 end)
 
 prova.test("a request can name the account", { requires = CLI, timeout = "600s", covers = C .. "account-name" }, function(t)

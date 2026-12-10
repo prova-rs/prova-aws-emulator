@@ -46,9 +46,11 @@ end)
   `version`, `region` (`us-east-1`), `account` (`000000000000`), `access_key_id`,
   `secret_access_key`, `ca_file`, `config_file`, `credentials_file`, `env`, and
   `aws(args, { timeout? })`, which runs the AWS CLI against it.
-- `env` sends the AWS CLI and the AWS SDKs to the emulator. Pass it to `shell.run` or
-  `shell.spawn`. It overrides `AWS_PROFILE`, the access keys and `AWS_SESSION_TOKEN`, so a process
-  given `env` can't fall back to a real session. It sets `AWS_CA_BUNDLE` (AWS CLI, Python, Go) and
+- `env` sends the AWS CLI and the AWS SDKs that read `AWS_ENDPOINT_URL` to the emulator. Pass it to
+  `shell.run` or `shell.spawn`. It overrides `AWS_PROFILE`, the access keys and `AWS_SESSION_TOKEN`,
+  sets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=false`, and points any `AWS_ENDPOINT_URL_<SERVICE>` in
+  prova's environment at the emulator, so a process given `env` can't fall back to a real session
+  or endpoint. An older SDK that ignores `AWS_ENDPOINT_URL` needs the endpoint set in its code. It sets `AWS_CA_BUNDLE` (AWS CLI, Python, Go) and
   `NODE_EXTRA_CA_CERTS` (Node.js). The Rust and .NET SDKs read `SSL_CERT_FILE` instead. Set that to
   `ca_file` yourself, because it replaces the process's whole trust store.
 - `account_name` sets the name `account get-account-information` answers. That helps code that

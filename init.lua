@@ -216,7 +216,13 @@ function M.container(ctx, opts)
 		AWS_EC2_METADATA_DISABLED = "true",
 		AWS_DISABLE_HOST_PREFIX_INJECTION = "true",
 		AWS_PAGER = "",
+		AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = "false",
 	}
+	-- A service's own endpoint variable beats AWS_ENDPOINT_URL, so any the caller set point here too.
+	for line in shell.run({ "env" }, { timeout = "10s" }).stdout:gmatch("[^\n]+") do
+		local name = line:match("^(AWS_ENDPOINT_URL_[%w_]+)=")
+		if name then r.env[name] = url end
+	end
 
 	-- Ready is the health route answering over TLS with this run's certificate, not the log line.
 	prova.retry(function()

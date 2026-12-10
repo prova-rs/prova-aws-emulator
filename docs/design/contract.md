@@ -69,11 +69,15 @@ signed with them and verified against `ca_file` is answered by the emulator, as 
 `000000000000`.
 
 <!-- claim: env -->
-`env` is a table of environment variables that sends the AWS CLI and the AWS SDKs to the emulator:
-the endpoint, the certificate, a config and a credentials file, the region, and this run's keys. It
-overrides every variable that could supply real credentials (`AWS_PROFILE`, `AWS_ACCESS_KEY_ID`,
-`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`), so a process given `env` reaches the emulator even
-when its caller holds a real session. `aws(args)` runs the AWS CLI with `env`.
+`env` is a table of environment variables that sends the AWS CLI and the AWS SDKs that read
+`AWS_ENDPOINT_URL` to the emulator: the endpoint, the certificate, a config and a credentials file,
+the region, and this run's keys. It overrides the variables that could supply real credentials
+(`AWS_PROFILE`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`) or send requests
+elsewhere: it sets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` to `false`, and points every
+service-specific `AWS_ENDPOINT_URL_<SERVICE>` set in prova's own environment at the emulator. So a
+process given `env` reaches the emulator even when its caller holds a real session or a service
+endpoint of its own. An older SDK that ignores `AWS_ENDPOINT_URL` needs the endpoint configured in
+the code under test. `aws(args)` runs the AWS CLI with `env`.
 
 <!-- claim: account-name -->
 A request may name the account with `account_name`. The emulator then answers that name from
