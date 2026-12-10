@@ -10,7 +10,7 @@ and reaches it with `curl` and the AWS CLI, through `shell.run`.
 
 ## Use it
 
-Declare it in your project's `prova.toml` (prova 0.30.24 or later) and register the topology:
+Declare it in your project's `prova.toml` (prova 0.30.18 or later) and register the topology:
 
 ```toml
 [dependencies]
@@ -84,7 +84,7 @@ release.
   account.
 - Telemetry is turned off.
 - The port is published on `127.0.0.1` only, at the same number inside and outside the container.
-- The emulator's certificate names `localhost` and `127.0.0.1`, so reach it from the host. A
+- The emulator's certificate names `localhost`, `127.0.0.1` and `::1`, so reach it from the host. A
   container on a topology network can't verify it.
 - The emulator reports some resource addresses, such as an EC2 instance's public IP, as real AWS
   addresses. Don't connect to them.
