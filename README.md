@@ -55,17 +55,24 @@ end)
   checks which account it's in.
 - `emulator.image(version?)` builds the image, or reuses it, and returns its tag. Call it in a setup
   step to pay for the build up front.
-- `emulator.version` is the pinned emulator version.
+- `emulator.version` is the pinned emulator version, and `emulator.checksums` holds the pinned
+  sha256 of AWS's package for each version it will build.
 
 ## The image
 
 AWS publishes no image, so the package builds one from AWS's own package for the pinned version and
-your machine's architecture, tagged `prova-aws-emulator:<version>`. The first build takes about a
+your machine's architecture, on an Amazon Linux base image pinned by digest. Before installing the
+package, the build checks its sha256 against `checksums` and AWS's signature against AWS's
+publishing key, and fails on either mismatch. The image is tagged
+`prova-aws-emulator:<version>-<arch>-<recipe>`, where `<recipe>` hashes the Dockerfile, the key and
+the checksums, so a changed recipe builds a new image. The first build takes about a
 minute and the image is about 2.2 GB. Later runs reuse it, and an emulator starts in about a second.
 
 The version is pinned because AWS ships several releases a day, and a patch release can change what
-a service answers. To move to a newer version, change `version` in `init.lua` (or pass `version`),
-run the proofs, and release.
+a service answers. To move to a newer version, verify its package as AWS's user guide describes
+(`gpg --verify` against the key with fingerprint `98BC F336 A3BE 53B7 34E9 67C5 2E5B F49B D940
+F624`), add its sha256 for both architectures to `checksums`, change `version`, run the proofs, and
+release.
 
 ## What it is, and what it isn't
 

@@ -26,10 +26,12 @@ local function inspect(ref, format)
 	return (shell.run({ "docker", "image", "inspect", "-f", format, ref }, { timeout = "30s", check = true }).stdout:gsub("%s+$", ""))
 end
 
-prova.test("the namespace carries container, image, version and the emulator topology", { covers = C .. "namespace" }, function(t)
+prova.test("the namespace carries container, image, version, checksums and the emulator topology", { covers = C .. "namespace" }, function(t)
 	t:expect(type(emulator.container)):equals("function")
 	t:expect(type(emulator.image)):equals("function")
 	t:expect(emulator.version):matches("^%d+%.%d+%.%d+$")
+	t:expect(emulator.checksums[emulator.version].x86_64):matches("^%x+$")
+	t:expect(emulator.checksums[emulator.version].aarch64):matches("^%x+$")
 	t:expect(rawequal(emulator.topologies.emulator, emulator.container), "topologies.emulator is container"):is_true()
 end)
 
@@ -45,14 +47,32 @@ prova.test("a request can name another version", { requires = BASE, timeout = "6
 	t:expect(r.container:run({ "aws-emulator", "-v" })):contains("Version: " .. OTHER_VERSION)
 end)
 
-prova.test("the image is built for this host, tagged by version, and reused", { requires = BASE, timeout = "600s", covers = C .. "built-locally" }, function(t)
+prova.test("the image is built for this host, tagged by version, arch and recipe, and reused", { requires = BASE, timeout = "600s", covers = C .. "built-locally" }, function(t)
+	local arch = (shell.run({ "docker", "version", "-f", "{{.Server.Arch}}" }, { timeout = "30s", check = true }).stdout:gsub("%s+$", ""))
 	local tag = emulator.image()
-	t:expect(tag):equals("prova-aws-emulator:" .. emulator.version)
+	local recipe = tag:match("^prova%-aws%-emulator:" .. emulator.version:gsub("%.", "%%.") .. "%-" .. arch .. "%-(%x+)$")
+	t:expect(recipe, "tag " .. tag):never():is_nil()
+	t:expect(#recipe, "recipe hash length"):equals(12)
 	local id = inspect(tag, "{{.Id}}")
-	t:expect(inspect(tag, "{{.Architecture}}")):equals(
-		(shell.run({ "docker", "version", "-f", "{{.Server.Arch}}" }, { timeout = "30s", check = true }).stdout:gsub("%s+$", "")))
+	t:expect(inspect(tag, "{{.Architecture}}")):equals(arch)
 	t:expect(emulator.image()):equals(tag)
 	t:expect(inspect(tag, "{{.Id}}"), "image id after a second call"):equals(id)
+	t:expect(emulator.image(OTHER_VERSION), "another version's tag"):never():equals(tag)
+end)
+
+prova.test("a version with no pinned checksum is refused before anything is built", { covers = C .. "verified-package" }, function(t)
+	local ok, err = pcall(emulator.image, "1.0.1")
+	t:expect(ok):is_false()
+	t:expect(tostring(err)):contains("no pinned sha256 for version 1.0.1")
+end)
+
+prova.test("a package whose sha256 is not the pinned one fails the build", { requires = BASE, timeout = "600s", covers = C .. "verified-package" }, function(t)
+	local pinned = emulator.checksums[emulator.version]
+	t:defer(function() emulator.checksums[emulator.version] = pinned end)
+	emulator.checksums[emulator.version] = { x86_64 = string.rep("0", 64), aarch64 = string.rep("0", 64) }
+	local ok, err = pcall(emulator.image)
+	t:expect(ok):is_false()
+	t:expect(tostring(err)):contains("sha256 is not the pinned one")
 end)
 
 prova.test("telemetry is off", { requires = BASE, timeout = "600s", covers = C .. "telemetry-off" }, function(t)

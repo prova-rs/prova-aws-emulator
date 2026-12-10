@@ -27,8 +27,9 @@ addresses. Nothing in a proof should connect to them.
 ## The namespace
 
 <!-- claim: namespace -->
-`require("aws_emulator")` returns a table with `container`, `image` and `version` (the default
-emulator version), and the `emulator` topology, which is `container`.
+`require("aws_emulator")` returns a table with `container`, `image`, `version` (the default
+emulator version) and `checksums` (the pinned package checksums), and the `emulator` topology,
+which is `container`.
 
 ## The image
 
@@ -38,8 +39,16 @@ with `version`, and the container reports that version.
 
 <!-- claim: built-locally -->
 AWS publishes no image, so `image(version?)` builds one from AWS's package for that version and the
-host's architecture, tags it `prova-aws-emulator:<version>`, and returns the tag. An image already
-tagged is reused, not rebuilt. `container` calls it.
+Docker host's architecture, on a base image pinned by digest. It tags the image
+`prova-aws-emulator:<version>-<arch>-<recipe>`, where `<recipe>` is a hash of the Dockerfile, the
+signing key and the pinned checksums, and returns the tag. An image already tagged is reused, not
+rebuilt, so a changed recipe builds a new one. `container` calls it.
+
+<!-- claim: verified-package -->
+The package is installed only once its sha256 matches the one pinned in `checksums` for its version
+and architecture, and AWS's signature on it verifies against AWS's publishing key, whose fingerprint
+the build checks (`98BC F336 A3BE 53B7 34E9 67C5 2E5B F49B D940 F624`). Either mismatch fails the
+build. A version with no pinned checksum is refused before anything is built.
 
 ## Running it
 

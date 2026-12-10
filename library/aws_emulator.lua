@@ -38,8 +38,14 @@ local aws_emulator = { topologies = {} }
 ---@type string
 aws_emulator.version = ""
 
---- Build the emulator image for `version` and the host's architecture, or reuse one already tagged
---- `prova-aws-emulator:<version>`. Returns the tag.
+--- The sha256 of AWS's package for each version `image` will build, by architecture. A version
+--- missing here is refused.
+---@type table<string, { x86_64: string, aarch64: string }>
+aws_emulator.checksums = {}
+
+--- Build the emulator image for `version` and the Docker host's architecture, after checking the
+--- package's pinned sha256 and AWS's signature, or reuse one already tagged
+--- `prova-aws-emulator:<version>-<arch>-<recipe>`. Returns the tag.
 ---@param version? string
 ---@return string
 function aws_emulator.image(version) end

@@ -16,21 +16,83 @@ local M = { topologies = {} }
 --- The emulator version `container` runs unless a request names another.
 M.version = "1.0.1172"
 
+--- The sha256 of AWS's package for each version this package will build, by architecture. A version
+--- missing here is refused; add one after checking its AWS signature.
+M.checksums = {
+	["1.0.1172"] = {
+		x86_64 = "8dbd7a6f9d9f31b10c6817d0158700cda1234b71cc83627a3e4a16d3c66ee4cd",
+		aarch64 = "ed7992186702486f4cf1465f9b55698a9aa9c0c66c922b254150d19267b7e4fb",
+	},
+	["1.0.1170"] = {
+		x86_64 = "065e3334fd98214ee8217a4200193024fbec8a47f2e0ae8e59f187aeff34c50a",
+		aarch64 = "6df771771e6b75deab7a19a45fa3d79159a71c1d462f15bf6211cfa332fe4080",
+	},
+}
+
 local REGION = "us-east-1"
 local ACCOUNT = "000000000000"
 local HOME = "/home/emulator"
 local REQUEST_KEYS = { version = true, account_name = true }
 
--- Installs AWS's package for VERSION and the build's architecture: AWS's own Dockerfile, with the
--- version pinned instead of LTS/latest.
+-- AWS's publishing key, from https://downloads.aws.com/keys/gpg/current.asc. The build also checks
+-- its fingerprint against the one AWS's user guide states.
+local SIGNING_KEY = [[
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+Comment: 98BC F336 A3BE 53B7 34E9  67C5 2E5B F49B D940 F624
+Comment: SSM Publishing <ssm-publishing@amazon.com>
+
+xsFNBGpea24BEACTZvlXnGJPWFzl5HA8leteS+5BRNVRe344uxJj89bdfig8gQLJ
+afoiKWZ7x19YT6YUuPowfr8Zc21oUmArZn0y6xqjwSryiVjnqMWUnTHY04pajJSq
+bgtrB4SYK3Y1HgCp6xFllnqDKSBqb2qgYC6WMIBiVBkkdiQxORyREnoMQjnjMBj2
+TnrXpHS5h4BZdtzj+WyIDHkpmO7Y64hasPZlNEZH0ZLJqyrkZQPdtJBbLC1gxez5
+yqiaxWnufYx1pMVLLI7o4kvAwY6B4X4Tdi8ZG+8RKdV7OlApDt7p28USQOQfSJGs
+Dx1jXBQ6VF2/3tPJCCnaXDLkJsqUpxU6Txb+Env6IaUcs4nC9DI0amjE/IeEoXS/
++RnNGidyjJkZtGwnksqxNrtznM5VyEF7lSO3FYdlGtchWOdmdcqKvWSsxuX/qb9T
+VoI2Jqt3Ezefbr3imK1xOvkIsrXEG4rLmCzo6dUP9jt3uQWsp0OuSb4GPc/TE6cb
+d7scnPObhBNUCLYO0Np6O8pgzZcdlpQaGAY5XRG8y0nFYNKD1lqeJwNtRoA8RpZh
+I5bcZIRpFXT9fx/wd78O6P3XyFE107lpvBhbPigAkmtzY0YyMeS5T5HocbgAlsy0
+IBJUMjFe2JlqF6LpxvyR3UPxgVx6UTxrvtnBRV6+tiAxaa8f1gha+XbFEQARAQAB
+zSpTU00gUHVibGlzaGluZyA8c3NtLXB1Ymxpc2hpbmdAYW1hem9uLmNvbT7Cwb4E
+EwEKAHIFgmrrUOcJEC5b9JvZQPYkRxQAAAAAAB4AIHNhbHRAbm90YXRpb25zLnNl
+cXVvaWEtcGdwLm9yZyvsTXzac/wo+ScPRGt93f4AbTbKGfKLuubkuXd9s3ynApsD
+FiEEmLzzNqO+U7c06WfFLlv0m9lA9iQAAILkD/wPYBplNY1Sv9BT/2ABCLLZMVjg
+2ywyV5Wja2nR68TdQHvKVLMGxyrQvVHWV7+iybvEyMDkqpLdwl1VWjq6tD6oeepf
+ChDYyAFHtVb5vz+8rQ06/erMYrQtVW9b9qtQ9VK0dRRBzj3sLknJBNQZyqSFburL
+29BGHneyF1P7S+QiRw9RmQPS05S8Y9j9iAiA/Prmrte3KwJBP6F78Z2dyNGfIQh+
+d7HcMMd7XZ0ycOOjx8TB5bzhzRCzyAKZpOSjDnH1zPPDv9sq2vtJigkGj0/m0MYM
+C+IqceYr1zYr91AreF7n27d29MMz2l0WF+Pv81EBBultE58dx8lFRQmZ04l19SX4
+xsfPAOV15PIxoxX29nBFyt8nqir9byFg/njNV21yD9hGYBXTbve1E/zioL6/7HfV
+a/4UJadYUakfFe7Q2MGUIC0a+w7xjj4aeP8dNMXUATiym5hpcKRG1FNv8uoomDHu
+963MhCaC2mE/kAEX+6314DYa77lSqckA0B5lqDSYNmd5wgC/hD+1AJGI45Eb/UTU
+dzf5VPmjSeT0hyOr1sOT0c2kEHhhq2DiN3ZOji2E8OEVDKg00gPxapwKy+qfm2Ko
+H3XZxgxybz7s1txMpc/9Ll1+N7eFNOM4jWPzJ+U8bHFy7dGpR+/SHeO2YWfUqmGs
+fd/p4hphN70BiHCoNA==
+=sUZh
+-----END PGP PUBLIC KEY BLOCK-----
+]]
+local SIGNING_FINGERPRINT = "98BCF336A3BE53B734E967C52E5BF49BD940F624"
+
+-- AWS's own Dockerfile, with the base image pinned by digest and the package pinned by version,
+-- verified by AWS's signature and by its sha256 before it is installed. Every published version stays
+-- downloadable under LTS/ (LTS/versions.json lists them).
 local DOCKERFILE = [[
-FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal
+FROM public.ecr.aws/amazonlinux/amazonlinux:2023-minimal@sha256:9cddb4769c6ef84fc913e64b14bc1986b92e9bf2854d9bdcd18b6015b2cdf8fb
 ARG VERSION
+ARG FINGERPRINT
+ARG SHA256_X86_64
+ARG SHA256_AARCH64
 ARG TARGETARCH
-RUN case "$TARGETARCH" in amd64) a=x86_64 ;; arm64) a=aarch64 ;; *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac \
- && curl -fsSL -o /tmp/aws-emulator.rpm "https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator-${VERSION}-1-${a}.rpm" \
- && rpm -i /tmp/aws-emulator.rpm && rm /tmp/aws-emulator.rpm \
- && mkdir -p /home/emulator && chown 1000 /home/emulator
+COPY aws-publishing.asc /tmp/aws-publishing.asc
+RUN set -eu; \
+ case "$TARGETARCH" in amd64) a=x86_64; sum="$SHA256_X86_64" ;; arm64) a=aarch64; sum="$SHA256_AARCH64" ;; *) echo "aws_emulator: unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac; \
+ f="aws-emulator-${VERSION}-1-${a}.rpm"; u="https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/$f"; \
+ curl -fsSL -o "/tmp/$f" "$u"; curl -fsSL -o "/tmp/$f.sig" "$u.sig"; \
+ echo "$sum  /tmp/$f" | sha256sum -c --quiet - || { echo "aws_emulator: $f: sha256 is not the pinned one" >&2; exit 1; }; \
+ export GNUPGHOME="$(mktemp -d)"; gpg --batch --quiet --no-autostart --import /tmp/aws-publishing.asc; \
+ gpg --batch --no-autostart --with-colons --fingerprint | grep -qx "fpr:::::::::${FINGERPRINT}:" || { echo "aws_emulator: the signing key is not AWS's" >&2; exit 1; }; \
+ gpg --batch --quiet --no-autostart --verify "/tmp/$f.sig" "/tmp/$f" || { echo "aws_emulator: $f: AWS's signature does not verify" >&2; exit 1; }; \
+ rpm -i "/tmp/$f"; rm -rf "/tmp/$f" "/tmp/$f.sig" /tmp/aws-publishing.asc "$GNUPGHOME"; \
+ mkdir -p /home/emulator && chown 1000 /home/emulator
 USER 1000
 ENV HOME=/home/emulator EMULATOR_BIND_ADDRESS=0.0.0.0
 ENTRYPOINT ["aws-emulator"]
@@ -40,24 +102,45 @@ local function trim(s)
 	return ((s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+-- FNV-1a, 64-bit: a stable cache key for the recipe, not a security check (the build verifies the
+-- package itself).
+local function fnv1a(text)
+	local h = -3750763034362895579 -- 0xcbf29ce484222325
+	for i = 1, #text do
+		h = (h ~ text:byte(i)) * 1099511628211
+	end
+	return string.format("%016x", h)
+end
+
 local function json_string(s)
 	return '"' .. s:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
 end
 
---- Build the emulator image for `version` (default `M.version`) and the host's architecture, or
---- reuse one already tagged. Returns the tag.
+--- Build the emulator image for `version` (default `M.version`) and the Docker host's architecture,
+--- or reuse one already tagged. The tag names the version, the architecture and a hash of the recipe
+--- (the Dockerfile, the key and the pinned checksums), so a changed recipe builds a new image.
+--- Returns the tag.
 function M.image(version)
 	version = version or M.version
 	if not tostring(version):match("^%d+%.%d+%.%d+$") then
 		error("aws_emulator: version is MAJOR.MINOR.PATCH, like " .. M.version .. "; got " .. tostring(version), 0)
 	end
-	local tag = "prova-aws-emulator:" .. version
+	local sums = M.checksums[version]
+	if type(sums) ~= "table" or not sums.x86_64 or not sums.aarch64 then
+		error("aws_emulator: no pinned sha256 for version " .. version .. "; add it to checksums", 0)
+	end
+	local arch = trim(shell.run({ "docker", "version", "-f", "{{.Server.Arch}}" }, { timeout = "30s", check = true }).stdout)
+	local recipe = fnv1a(table.concat({ DOCKERFILE, SIGNING_KEY, version, arch, SIGNING_FINGERPRINT, sums.x86_64, sums.aarch64 }, "\0")):sub(1, 12)
+	local tag = string.format("prova-aws-emulator:%s-%s-%s", version, arch, recipe)
 	if shell.run({ "docker", "image", "inspect", tag }, { timeout = "30s" }):ok() then
 		return tag
 	end
 	local dir = fs.tempdir()
 	fs.write(dir .. "/Dockerfile", DOCKERFILE)
-	return docker.build({ context = dir, tag = tag, buildargs = { VERSION = version } })
+	fs.write(dir .. "/aws-publishing.asc", SIGNING_KEY)
+	return docker.build({ context = dir, tag = tag, buildargs = {
+		VERSION = version, FINGERPRINT = SIGNING_FINGERPRINT, SHA256_X86_64 = sums.x86_64, SHA256_AARCH64 = sums.aarch64,
+	} })
 end
 
 -- Start the container on a free port, publishing it at the same number. A port taken between
