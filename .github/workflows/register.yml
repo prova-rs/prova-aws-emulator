@@ -15,6 +15,9 @@ on:
   release:
     types: [published]
 
+# The dispatch authenticates with PROVA_DISPATCH_TOKEN; the job's own token needs nothing.
+permissions: {}
+
 jobs:
   register:
     runs-on: ubuntu-latest
@@ -22,9 +25,11 @@ jobs:
       - name: Dispatch registration
         env:
           GH_TOKEN: ${{ secrets.PROVA_DISPATCH_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           # repository_dispatch: reachable with the token's Contents: write — no Actions scope needed.
           gh api repos/prova-rs/package-registry/dispatches \
             -f event_type=register \
-            -f 'client_payload[repo]=${{ github.repository }}' \
-            -f 'client_payload[ref]=${{ github.event.release.tag_name }}'
+            -f "client_payload[repo]=$REPO" \
+            -f "client_payload[ref]=$TAG"
