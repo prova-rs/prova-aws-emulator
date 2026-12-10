@@ -204,6 +204,52 @@ return { docker_config = os.getenv("DOCKER_CONFIG"), docker_host = os.getenv("DO
 	t:expect(fs.exists(home .. "/.aws"), "~/.aws after the emulator ran and stopped"):is_false()
 end)
 
+-- The shape of an asdf, mise or pyenv shim: the aws on PATH resolves the real CLI through $HOME.
+prova.test("aws() works with a CLI found through a HOME-relative shim", { requires = CLI, timeout = "600s", covers = C .. "caller-home" }, function(t)
+	local home = t:tempdir("home")
+	local real = (shell.run({ "sh", "-c", "command -v aws" }, { timeout = "10s", check = true }).stdout:gsub("%s+$", ""))
+	fs.mkdir(home .. "/.tools/aws/bin")
+	fs.mkdir(home .. "/.shims")
+	shell.run({ "ln", "-s", real, home .. "/.tools/aws/bin/aws" }, { timeout = "10s", check = true })
+	fs.write(home .. "/.shims/aws", '#!/bin/sh\n: > "$HOME/.shim-used"\nexec "$HOME/.tools/aws/bin/aws" "$@"\n')
+	shell.run({ "chmod", "+x", home .. "/.shims/aws" }, { timeout = "10s", check = true })
+	local out = eval_in(t, isolated(home, { PATH = home .. "/.shims:" .. (os.getenv("PATH") or "") }), [[
+local e = require("aws_emulator").container(ctx)
+return { account = e:aws({ "sts", "get-caller-identity", "--query", "Account", "--output", "text" }) }
+]])
+	t:expect(out.account):equals("000000000000")
+	t:expect(fs.exists(home .. "/.shim-used"), "the shim ran"):is_true()
+end)
+
+-- AWS CLI 2.36.14 and later keep a session database under $HOME/.aws/cli/cache on every call. The
+-- pinned Linux CLI, with no network and a closed loopback endpoint, shows env's setting stops it:
+-- the control run without it writes the database.
+local CLI_IMAGE = "public.ecr.aws/aws-cli/aws-cli:2.43.6@sha256:79f6b42c51f4a3666db5f387a68c997e68910d2f1224183381cf6f39e947bbb9"
+
+local function cli_writes(extra)
+	local argv = { "docker", "run", "--rm", "--network", "none", "--entrypoint", "sh",
+		"-e", "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE", "-e", "AWS_SECRET_ACCESS_KEY=dummy",
+		"-e", "AWS_REGION=us-east-1", "-e", "AWS_ENDPOINT_URL=https://127.0.0.1:9", "-e", "AWS_MAX_ATTEMPTS=1" }
+	for k, v in pairs(extra) do
+		argv[#argv + 1] = "-e"
+		argv[#argv + 1] = k .. "=" .. v
+	end
+	argv[#argv + 1] = CLI_IMAGE
+	argv[#argv + 1] = "-c"
+	argv[#argv + 1] = 'H=$(mktemp -d); HOME=$H aws sts get-caller-identity --cli-connect-timeout 2 >/dev/null 2>&1; find "$H" -type f | sed "s|^$H|~|"'
+	return (shell.run(argv, { timeout = "300s", check = true }).stdout:gsub("%s+$", ""))
+end
+
+prova.test("env keeps the AWS CLI from writing its session database", { requires = BASE, timeout = "600s", covers = { C .. "env", C .. "hermetic" } }, function(t)
+	local r = t:use(shared)
+	t:expect(cli_writes({}), "the CLI on its own"):equals("~/.aws/cli/cache/session.db")
+	local cli = {}
+	for k, v in pairs(r.env) do
+		if k:match("^AWS_CLI_") then cli[k] = v end
+	end
+	t:expect(cli_writes(cli), "the CLI with env's AWS_CLI_ settings"):equals("")
+end)
+
 local gone = prova.fixture("gone", Scope.File, function() return {} end)
 
 local held = prova.test("an emulator held by a test", { requires = BASE, timeout = "600s", covers = C .. "teardown" }, function(t)

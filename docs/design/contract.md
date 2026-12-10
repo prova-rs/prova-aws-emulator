@@ -78,7 +78,13 @@ elsewhere: it sets `AWS_IGNORE_CONFIGURED_ENDPOINT_URLS` to `false`, and points 
 service-specific `AWS_ENDPOINT_URL_<SERVICE>` set in prova's own environment at the emulator. So a
 process given `env` reaches the emulator even when its caller holds a real session or a service
 endpoint of its own. An older SDK that ignores `AWS_ENDPOINT_URL` needs the endpoint configured in
-the code under test. `aws(args)` runs the AWS CLI with `env`.
+the code under test. `env` also sets `AWS_CLI_SESSION_ID_DISABLED` to `true`, so AWS CLI 2.36.14
+and later keep no session database (`~/.aws/cli/cache/session.db`). `aws(args)` runs the AWS CLI
+with `env`.
+
+<!-- claim: caller-home -->
+`aws(args)` runs the AWS CLI with the caller's `HOME` and `PATH`, so a CLI found through a
+`HOME`-relative shim (asdf, mise, pyenv, a `pip --user` install) still works.
 
 <!-- claim: account-name -->
 A request may name the account with `account_name`. The emulator then answers that name from
@@ -87,9 +93,9 @@ A request may name the account with `account_name`. The emulator then answers th
 <!-- claim: hermetic -->
 Nothing under the caller's `~/.aws` is created, changed or removed by the package, `aws(args)`
 included, while the emulator runs or when it stops. The certificate, config and credentials files
-live in the scope's own directory, and `aws(args)` runs the AWS CLI with a `HOME` there too, so the
-CLI's own cache (`.aws/cli/cache`) lands in the scope, not the caller's home. `env` leaves `HOME`
-alone: a process given `env` keeps its own home, and an AWS CLI it runs keeps its cache there.
+live in the scope's own directory. This holds for the AWS CLI 2.36.14 and later, which `env` keeps
+from writing its session database, and for a CLI that keeps none. An AWS CLI older than 2.36.14
+ignores that setting and may still write `~/.aws/cli/cache/session.db`.
 
 <!-- claim: teardown -->
 When the scope ends, the container is removed, and the emulator's state with it.

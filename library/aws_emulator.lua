@@ -26,7 +26,8 @@
 ---@field env table<string,string>   environment that sends the AWS CLI and SDKs here, overriding real credentials
 local Emulator = {}
 
---- Run the AWS CLI against this emulator; returns trimmed stdout and raises on a non-zero exit.
+--- Run the AWS CLI against this emulator, with env and the caller's HOME and PATH; returns trimmed
+--- stdout and raises on a non-zero exit.
 ---@param args string[]
 ---@param opts? aws_emulator.RunOpts
 ---@return string
