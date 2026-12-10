@@ -84,8 +84,9 @@ A request may name the account with `account_name`. The emulator then answers th
 `account get-account-information`.
 
 <!-- claim: hermetic -->
-Nothing is written to the caller's `~/.aws`. The certificate, config and credentials files live in
-the scope's own directory.
+Nothing under the caller's `~/.aws` is created, changed or removed by the package, `aws(args)`
+included, while the emulator runs or when it stops. The certificate, config and credentials files
+live in the scope's own directory.
 
 <!-- claim: teardown -->
 When the scope ends, the container is removed, and the emulator's state with it.

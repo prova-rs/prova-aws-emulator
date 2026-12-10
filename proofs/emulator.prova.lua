@@ -158,15 +158,26 @@ prova.test("a request can name the account", { requires = CLI, timeout = "600s",
 	t:expect(r:aws({ "account", "get-account-information", "--query", "AccountName", "--output", "text" })):equals("prova-emulator")
 end)
 
-prova.test("nothing lands in the caller's ~/.aws; the files live in the scope's directory", { requires = BASE, timeout = "600s", covers = C .. "hermetic" }, function(t)
+prova.test("the files live in the scope's directory", { requires = BASE, timeout = "600s", covers = C .. "hermetic" }, function(t)
 	local r = t:use(shared)
-	local home = os.getenv("HOME") or ""
-	t:expect(fs.exists(home .. "/.aws/emulator/" .. r.port), "~/.aws/emulator/<port>"):is_false()
 	for _, f in ipairs({ r.ca_file, r.config_file, r.credentials_file }) do
 		t:expect(fs.exists(f), f):is_true()
 		t:expect(f:sub(1, #r.dir + 1), f):equals(r.dir .. "/")
-		t:expect(f:find(home .. "/.aws", 1, true), f):is_nil()
 	end
+end)
+
+-- A prova with a HOME of its own, so the check sees only what this package does: other processes
+-- on the machine may be using the real ~/.aws.
+prova.test("a run leaves its caller's ~/.aws untouched, from start to teardown", { requires = CLI, timeout = "600s", covers = C .. "hermetic" }, function(t)
+	local home = t:tempdir("home")
+	local res = shell.run({ prova.bin, "eval", "-" }, { cwd = prova.root, timeout = "300s", env = { HOME = home }, stdin = [[
+local e = require("aws_emulator").container(ctx)
+e:aws({ "sts", "get-caller-identity" })
+e:aws({ "s3api", "list-buckets" })
+return e.port
+]] })
+	t:expect(res.code, res.stdout .. res.stderr):equals(0)
+	t:expect(fs.exists(home .. "/.aws"), "~/.aws after the emulator ran and stopped"):is_false()
 end)
 
 local gone = prova.fixture("gone", Scope.File, function() return {} end)
