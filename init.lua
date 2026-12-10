@@ -89,8 +89,8 @@ RUN set -eu; \
  curl -fsSL -o "/tmp/$f" "$u"; curl -fsSL -o "/tmp/$f.sig" "$u.sig"; \
  echo "$sum  /tmp/$f" | sha256sum -c --quiet - || { echo "aws_emulator: $f: sha256 is not the pinned one" >&2; exit 1; }; \
  export GNUPGHOME="$(mktemp -d)"; gpg --batch --quiet --no-autostart --import /tmp/aws-publishing.asc; \
- gpg --batch --no-autostart --with-colons --fingerprint | grep -qx "fpr:::::::::${FINGERPRINT}:" || { echo "aws_emulator: the signing key is not AWS's" >&2; exit 1; }; \
- gpg --batch --quiet --no-autostart --verify "/tmp/$f.sig" "/tmp/$f" || { echo "aws_emulator: $f: AWS's signature does not verify" >&2; exit 1; }; \
+ signer="$(gpg --batch --no-autostart --status-fd 1 --verify "/tmp/$f.sig" "/tmp/$f" 2>/dev/null | awk '$2 == "VALIDSIG" { print $NF }')"; \
+ [ "$signer" = "$FINGERPRINT" ] || { echo "aws_emulator: $f: no valid signature by AWS's key (VALIDSIG primary key: ${signer:-none})" >&2; exit 1; }; \
  rpm -i "/tmp/$f"; rm -rf "/tmp/$f" "/tmp/$f.sig" /tmp/aws-publishing.asc "$GNUPGHOME"; \
  mkdir -p /home/emulator && chown 1000 /home/emulator
 USER 1000

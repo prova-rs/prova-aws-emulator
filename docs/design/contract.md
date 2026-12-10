@@ -46,9 +46,10 @@ rebuilt, so a changed recipe builds a new one. `container` calls it.
 
 <!-- claim: verified-package -->
 The package is installed only once its sha256 matches the one pinned in `checksums` for its version
-and architecture, and AWS's signature on it verifies against AWS's publishing key, whose fingerprint
-the build checks (`98BC F336 A3BE 53B7 34E9 67C5 2E5B F49B D940 F624`). Either mismatch fails the
-build. A version with no pinned checksum is refused before anything is built.
+and architecture, and gpg reports a valid signature on it (`VALIDSIG`) whose primary key is AWS's
+publishing key, by its pinned fingerprint (`98BC F336 A3BE 53B7 34E9 67C5 2E5B F49B D940 F624`).
+Either mismatch fails the build. A version with no pinned checksum is refused before anything is
+built.
 
 ## Running it
 
