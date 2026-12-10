@@ -166,17 +166,41 @@ prova.test("the files live in the scope's directory", { requires = BASE, timeout
 	end
 end)
 
+-- The environment for a prova with a HOME of its own: the same Docker as this one (its config,
+-- host and context), so a context-only setup such as colima still reaches the daemon.
+local DOCKER_VARS = { "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY" }
+
+local function isolated(home, extra)
+	local env = { HOME = home, DOCKER_CONFIG = os.getenv("DOCKER_CONFIG") or ((os.getenv("HOME") or "") .. "/.docker") }
+	for _, k in ipairs(DOCKER_VARS) do env[k] = os.getenv(k) end
+	for k, v in pairs(extra or {}) do env[k] = v end
+	return env
+end
+
+local function eval_in(t, env, snippet)
+	local res = shell.run({ prova.bin, "eval", "-" }, { cwd = prova.root, timeout = "300s", env = env, stdin = snippet })
+	t:expect(res.code, res.stdout .. res.stderr):equals(0)
+	local ok, out = pcall(json.decode, res.stdout)
+	t:expect(ok, "nested output is JSON: " .. res.stdout):is_true()
+	return out
+end
+
 -- A prova with a HOME of its own, so the check sees only what this package does: other processes
 -- on the machine may be using the real ~/.aws.
 prova.test("a run leaves its caller's ~/.aws untouched, from start to teardown", { requires = CLI, timeout = "600s", covers = C .. "hermetic" }, function(t)
 	local home = t:tempdir("home")
-	local res = shell.run({ prova.bin, "eval", "-" }, { cwd = prova.root, timeout = "300s", env = { HOME = home }, stdin = [[
+	local env = isolated(home)
+	local seen = eval_in(t, env, [[
 local e = require("aws_emulator").container(ctx)
 e:aws({ "sts", "get-caller-identity" })
 e:aws({ "s3api", "list-buckets" })
-return e.port
-]] })
-	t:expect(res.code, res.stdout .. res.stderr):equals(0)
+return { docker_config = os.getenv("DOCKER_CONFIG"), docker_host = os.getenv("DOCKER_HOST") or "",
+  docker_context = os.getenv("DOCKER_CONTEXT") or "" }
+]])
+	local docker_config = os.getenv("DOCKER_CONFIG") or ((os.getenv("HOME") or "") .. "/.docker")
+	t:expect(seen.docker_config, "the nested run's DOCKER_CONFIG"):equals(docker_config)
+	t:expect(seen.docker_host, "the nested run's DOCKER_HOST"):equals(os.getenv("DOCKER_HOST") or "")
+	t:expect(seen.docker_context, "the nested run's DOCKER_CONTEXT"):equals(os.getenv("DOCKER_CONTEXT") or "")
 	t:expect(fs.exists(home .. "/.aws"), "~/.aws after the emulator ran and stopped"):is_false()
 end)
 
