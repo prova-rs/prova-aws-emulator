@@ -9,8 +9,14 @@ permissions:
 
 jobs:
   test:
-    name: Lint & self-test
+    name: Lint & self-test (prova ${{ matrix.prova }})
     runs-on: ubuntu-latest
+    # The newest prova, and the oldest prova.toml's [requires] admits: consumers inherit that minimum
+    # through their dependency on this package.
+    strategy:
+      fail-fast: false
+      matrix:
+        prova: [ v0.30.24, v0.30.18 ]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -19,6 +25,8 @@ jobs:
       # skip cleanly here unless you also stand that resource up (Docker is available on the runner).
       - name: Run the package's self-test
         uses: prova-rs/run-action@6ebf6901cdee6b5a17402893b618dfc7a4fc27b7 # v1
+        with:
+          version: ${{ matrix.prova }}
 
       # prova is now on PATH — check the package conforms to the namespacing grammar.
       - name: Lint the package
