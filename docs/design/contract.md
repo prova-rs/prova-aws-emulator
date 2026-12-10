@@ -86,7 +86,9 @@ A request may name the account with `account_name`. The emulator then answers th
 <!-- claim: hermetic -->
 Nothing under the caller's `~/.aws` is created, changed or removed by the package, `aws(args)`
 included, while the emulator runs or when it stops. The certificate, config and credentials files
-live in the scope's own directory.
+live in the scope's own directory, and `aws(args)` runs the AWS CLI with a `HOME` there too, so the
+CLI's own cache (`.aws/cli/cache`) lands in the scope, not the caller's home. `env` leaves `HOME`
+alone: a process given `env` keeps its own home, and an AWS CLI it runs keeps its cache there.
 
 <!-- claim: teardown -->
 When the scope ends, the container is removed, and the emulator's state with it.

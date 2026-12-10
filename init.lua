@@ -231,10 +231,17 @@ function M.container(ctx, opts)
 	end, { timeout = "60s", every = "250ms", message = "the emulator never answered its health route at " .. url })
 
 	--- Run the AWS CLI against this emulator; returns trimmed stdout and raises on a non-zero exit.
+	-- The AWS CLI keeps its own cache under $HOME/.aws/cli/cache (2.4x on Linux writes session.db on
+	-- every call), so aws() gives it a HOME in the scope's directory. Config and credentials come from
+	-- env's files, never from HOME.
+	local cli_home = dir .. "/home"
+	fs.mkdir(cli_home)
 	function r:aws(args, run_opts)
 		local argv = { "aws" }
 		for _, a in ipairs(args) do argv[#argv + 1] = a end
-		local res = shell.run(argv, { env = self.env, timeout = (run_opts or {}).timeout or "120s" })
+		local env = { HOME = cli_home }
+		for k, v in pairs(self.env) do env[k] = v end
+		local res = shell.run(argv, { env = env, timeout = (run_opts or {}).timeout or "120s" })
 		if not res:ok() then
 			error("aws " .. table.concat(args, " ") .. " failed:\n" .. trim(res.stdout .. res.stderr), 0)
 		end
