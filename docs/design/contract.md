@@ -1,0 +1,84 @@
+# Contract
+
+This document states what `prova-aws-emulator` guarantees to the projects that depend on it. It is
+the package's spec.
+
+Each normative statement carries a `<!-- claim: id -->` anchor. A proof in `proofs/` names the claims
+it proves with `covers`. `prova attest` fails on a claim that no passing proof covers, and `prova
+specs backfill` fails on a proof that no claim backs.
+
+## What it is, and what it is not
+
+[AWS Emulator](https://github.com/aws/aws-emulator) serves the public AWS APIs on one local HTTPS
+endpoint, as one account (`000000000000`), with no AWS account and no network. This package runs it
+in a container for the length of a scope and hands back everything a client needs to reach it.
+
+The emulator is a stand-in for AWS, not AWS. It doesn't evaluate IAM policies, serves one region and
+one account, and its fidelity varies by service (AWS publishes the scores with each release). A
+proof that passes against it shows the code sends what AWS accepts and handles what the emulator
+answers. A claim about how real AWS behaves still needs a proof against a real account.
+
+Its certificate names `localhost`, `127.0.0.1` and `::1` only, so it is reachable over TLS from the
+host, not from another container on a topology network.
+
+Addresses the emulator reports for resources, such as an EC2 instance's public IP, can be real AWS
+addresses. Nothing in a proof should connect to them.
+
+## The namespace
+
+<!-- claim: namespace -->
+`require("aws_emulator")` returns a table with `container`, `image` and `version` (the default
+emulator version), and the `emulator` topology, which is `container`.
+
+## The image
+
+<!-- claim: pinned-version -->
+The emulator is pinned. `container` runs the version in `version` unless the request names another
+with `version`, and the container reports that version.
+
+<!-- claim: built-locally -->
+AWS publishes no image, so `image(version?)` builds one from AWS's package for that version and the
+host's architecture, tags it `prova-aws-emulator:<version>`, and returns the tag. An image already
+tagged is reused, not rebuilt. `container` calls it.
+
+## Running it
+
+<!-- claim: telemetry-off -->
+The emulator runs with telemetry turned off.
+
+<!-- claim: loopback-only -->
+The emulator's port is published on `127.0.0.1` only, at the same number inside and outside the
+container, so the URLs the emulator returns are reachable from the host. `url` is
+`https://127.0.0.1:<port>`.
+
+<!-- claim: ready-when-returned -->
+`container` returns only once the emulator answers its health route over TLS.
+
+<!-- claim: signed-access -->
+The resource carries `access_key_id`, `secret_access_key` and `ca_file` for this run. A request
+signed with them and verified against `ca_file` is answered by the emulator, as account
+`000000000000`.
+
+<!-- claim: env -->
+`env` is a table of environment variables that sends the AWS CLI and the AWS SDKs to the emulator:
+the endpoint, the certificate, a config and a credentials file, the region, and this run's keys. It
+overrides every variable that could supply real credentials (`AWS_PROFILE`, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`), so a process given `env` reaches the emulator even
+when its caller holds a real session. `aws(args)` runs the AWS CLI with `env`.
+
+<!-- claim: account-name -->
+A request may name the account with `account_name`. The emulator then answers that name from
+`account get-account-information`.
+
+<!-- claim: hermetic -->
+Nothing is written to the caller's `~/.aws`. The certificate, config and credentials files live in
+the scope's own directory.
+
+<!-- claim: teardown -->
+When the scope ends, the container is removed, and the emulator's state with it.
+
+## Serving AWS
+
+<!-- claim: serves-aws -->
+Through `env`, the AWS CLI works against the emulator as it does against AWS: a bucket created and
+an object put through it read back unchanged.

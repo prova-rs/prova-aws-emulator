@@ -1,0 +1,33 @@
+# One manifest, two hats. In Prova a package is one prova.toml-rooted unit; this one both exports a
+# namespace (a package — `[package]`) and runs its own proofs (a suite). Author the package in
+# init.lua; prove it in proofs/; ship both together.
+[package]
+name        = "aws_emulator"
+description = "AWS Emulator as a topology — a local, account-free stand-in for the AWS APIs"
+license     = "MIT"
+
+# The public topology contract. A project registers `emulator` in its [topologies]; the factory is
+# this package's own detail. The gate skips it where Docker or curl is missing.
+[[package.topologies]]
+name     = "emulator"
+factory  = "topologies.emulator"
+requires = ["docker", "curl"]
+
+# The range of prova versions this package is built against; a consumer is checked against it, and an
+# older binary says so up front instead of failing mid-run on a feature it does not have. Write `>=`:
+# the value is a semver RANGE, so a bare "0.30" means "^0.30" and would refuse 0.31 and later.
+[requires]
+prova = ">= 0.30.24"
+
+# Resolve THIS package from its own directory, so the self-tests can `require("aws_emulator")` exactly as
+# a consumer would. A CONSUMER instead pins it by source — a released tag:
+#   aws_emulator = { git = "https://github.com/prova-rs/prova-aws-emulator", tag = "v1" }
+[dependencies]
+aws_emulator = { path = "." }
+
+# The design docs are the spec: each normative sentence in docs/design/ carries a `<!-- claim: id -->`
+# anchor, and each proof names the claims it proves with `covers`. `prova attest` fails on a claim no
+# passing proof covers; `prova specs backfill` fails on a proof no claim backs.
+[[specs.source]]
+type = "directory"
+path = "docs/design"
