@@ -89,8 +89,8 @@ RUN set -eu; \
  curl -fsSL -o "/tmp/$f" "$u"; curl -fsSL -o "/tmp/$f.sig" "$u.sig"; \
  echo "$sum  /tmp/$f" | sha256sum -c --quiet - || { echo "aws_emulator: $f: sha256 is not the pinned one" >&2; exit 1; }; \
  export GNUPGHOME="$(mktemp -d)"; gpg --batch --quiet --no-autostart --import /tmp/aws-publishing.asc; \
- gpg --batch --no-autostart --with-colons --fingerprint | grep -qx "fpr:::::::::${FINGERPRINT}:" || { echo "aws_emulator: the signing key is not AWS's" >&2; exit 1; }; \
- gpg --batch --quiet --no-autostart --verify "/tmp/$f.sig" "/tmp/$f" || { echo "aws_emulator: $f: AWS's signature does not verify" >&2; exit 1; }; \
+ signer="$(gpg --batch --no-autostart --status-fd 1 --verify "/tmp/$f.sig" "/tmp/$f" 2>/dev/null | awk '$2 == "VALIDSIG" { print $NF }')"; \
+ [ "$signer" = "$FINGERPRINT" ] || { echo "aws_emulator: $f: no valid signature by AWS's key (VALIDSIG primary key: ${signer:-none})" >&2; exit 1; }; \
  rpm -i "/tmp/$f"; rm -rf "/tmp/$f" "/tmp/$f.sig" /tmp/aws-publishing.asc "$GNUPGHOME"; \
  mkdir -p /home/emulator && chown 1000 /home/emulator
 USER 1000
@@ -217,6 +217,8 @@ function M.container(ctx, opts)
 		AWS_DISABLE_HOST_PREFIX_INJECTION = "true",
 		AWS_PAGER = "",
 		AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = "false",
+		-- AWS CLI 2.36.14 and later skip their session database (~/.aws/cli/cache/session.db).
+		AWS_CLI_SESSION_ID_DISABLED = "true",
 	}
 	-- A service's own endpoint variable beats AWS_ENDPOINT_URL, so any the caller set point here too.
 	for line in shell.run({ "env" }, { timeout = "10s" }).stdout:gmatch("[^\n]+") do
@@ -230,18 +232,12 @@ function M.container(ctx, opts)
 		return h:ok() and trim(h.stdout) == "ok"
 	end, { timeout = "60s", every = "250ms", message = "the emulator never answered its health route at " .. url })
 
-	--- Run the AWS CLI against this emulator; returns trimmed stdout and raises on a non-zero exit.
-	-- The AWS CLI keeps its own cache under $HOME/.aws/cli/cache (2.4x on Linux writes session.db on
-	-- every call), so aws() gives it a HOME in the scope's directory. Config and credentials come from
-	-- env's files, never from HOME.
-	local cli_home = dir .. "/home"
-	fs.mkdir(cli_home)
+	--- Run the AWS CLI against this emulator; returns trimmed stdout and raises on a non-zero exit. It
+	--- runs with the caller's HOME, so a CLI found through a HOME-relative shim still resolves.
 	function r:aws(args, run_opts)
 		local argv = { "aws" }
 		for _, a in ipairs(args) do argv[#argv + 1] = a end
-		local env = { HOME = cli_home }
-		for k, v in pairs(self.env) do env[k] = v end
-		local res = shell.run(argv, { env = env, timeout = (run_opts or {}).timeout or "120s" })
+		local res = shell.run(argv, { env = self.env, timeout = (run_opts or {}).timeout or "120s" })
 		if not res:ok() then
 			error("aws " .. table.concat(args, " ") .. " failed:\n" .. trim(res.stdout .. res.stderr), 0)
 		end

@@ -90,9 +90,11 @@ release.
   addresses. Don't connect to them.
 - Docker Desktop's default memory is enough. AWS suggests capping the emulator at 2 GiB.
 - Nothing is written to your `~/.aws`. Its keys, certificate and config live in the scope's
-  directory and go away with it. `aws()` runs the AWS CLI with a `HOME` there too, because newer
-  CLIs keep a cache under `~/.aws/cli/cache`. `env` leaves `HOME` alone, so an AWS CLI that your own
-  process runs keeps its cache in your home.
+  directory and go away with it. `env` sets `AWS_CLI_SESSION_ID_DISABLED=true`, so AWS CLI 2.36.14
+  and later, run by `aws()` or by your own process, keep no session database in
+  `~/.aws/cli/cache`. An older CLI ignores the setting and may write it.
+- `aws()` runs the CLI with your `HOME` and `PATH`, so a CLI installed through asdf, mise, pyenv or
+  `pip --user` works.
 
 ## Requirements
 
